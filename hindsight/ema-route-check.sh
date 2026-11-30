@@ -65,7 +65,9 @@ gate_code=$(curl -s -m 10 -o /dev/null -w '%{http_code}' "$gate_url" 2>/dev/null
 gate_db_out=""
 [[ "$gate_code" != 000 && "$gate_code" -lt 500 ]] && gate_db_out=$(gate_db)
 if [[ "$gate_db_out" == 1 ]]; then
-  rm -f "$state_file" 2>/dev/null; clear_probe_down
+  # only on the down->up transition: clearing on every up cycle wiped the probe's debounce file
+  # before the probe read it, so connectivity-class probe failures never alerted (FOV-3182)
+  [[ -e "$state_file" ]] && { rm -f "$state_file" 2>/dev/null; clear_probe_down; }
 elif [[ ! -s "$state_file" ]]; then
   mkdir -p "$state_dir" 2>/dev/null
   if date -u +%FT%TZ > "$state_file" 2>/dev/null && [[ -s "$state_file" ]]; then
@@ -80,13 +82,19 @@ else
   down_since=$(<"$state_file")
   now=$(date +%s)
   if ! since=$(date -d "$down_since" +%s 2>/dev/null) || (( since > now )); then
-    # unparsable or from a clock jump: restart the grace clock rather than trust it
-    date -u +%FT%TZ > "$state_file" 2>/dev/null || true; clear_probe_down
-    echo "Hindsight unreachable (corrupt down-since record restarted): staying quiet until $((DOWN_GRACE / 60)) min of down time (FOV-3002a)"
-    exit 0
+    # unparsable or from a clock jump: restart the grace clock rather than trust it -- but only
+    # if the restart is persisted; an unwritable record would stay quiet forever (FOV-3182)
+    if date -u +%FT%TZ > "$state_file" 2>/dev/null && [[ -s "$state_file" ]]; then
+      clear_probe_down
+      echo "Hindsight unreachable (corrupt down-since record restarted): staying quiet until $((DOWN_GRACE / 60)) min of down time (FOV-3002a)"
+      exit 0
+    fi
+    down_hard="no-state"
+    problems+=("Hindsight unreachable (probe config HTTP $gate_code, db ${gate_db_out:-no answer}) and the corrupt down-since record in $state_dir cannot be rewritten: alerting rather than staying silent")
   fi
-  age=$(( now - since ))
-  if (( age >= DOWN_GRACE )); then
+  age=$(( now - ${since:-now} ))
+  if [[ -n "$down_hard" ]]; then :
+  elif (( age >= DOWN_GRACE )); then
     down_hard="grace-over"; mins=$(( age / 60 ))
     problems+=("Hindsight unreachable for $mins min (down since $down_since, probe config HTTP $gate_code, db ${gate_db_out:-no answer}): restart grace ($((DOWN_GRACE / 60)) min) over -- an outage, not a restart")
     # falls through to the create block; the live checks below are skipped (down_hard), they

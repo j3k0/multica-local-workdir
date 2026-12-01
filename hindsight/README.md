@@ -213,6 +213,9 @@ data) have the same four settings and the same route since 2026-11-25 17:45 UTC.
   dedupes under its own key (`<alert_key>-outage`) so an open routing issue cannot silence
   it, and a corrupt down-since record (unparsable or from a clock jump) restarts the grace
   clock rather than trusting it.
+  The startup route line is checked once per container start and remembered in
+  `routes-seen-<alert_key>` in that state dir: Docker rotates the log (10 MB x 3, about 5 days),
+  so the line is gone on a long-lived container (false alert, FOV-3194).
   Spend logs can't do the hosted-call check: their rows carry no bank id. `--dry-run` prints
   the verdict.
   `intern-route-check.timer` runs the same script with `ROUTE_BANK=agent-intern`

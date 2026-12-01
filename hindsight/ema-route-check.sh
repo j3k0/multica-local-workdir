@@ -121,11 +121,18 @@ if [[ -n "$down_hard" ]]; then :  # down-hard: the unreachability problem above 
 elif [[ -z "$started" ]]; then
   problems+=("cannot inspect the hindsight container")
 elif [[ -n "$bank" ]]; then
-  until=$(date -u -d "$started + 10 minutes" +%FT%TZ)
-  # grep -c, not -q: -q exits early and pipefail would report docker's SIGPIPE as a miss.
-  n=$(docker logs --since "$started" --until "$until" hindsight 2>&1 | grep -c "bank_llm_routes: routing .*'$bank'")
-  if (( n == 0 )); then
-    problems+=("the bank_llm_routes extension did not log a route for $bank when hindsight started ($started)")
+  # Docker rotates the log (10m x 3, ~5 days here), dropping the startup line: remember that this
+  # container start was already checked (FOV-3194).
+  seen_file="$state_dir/routes-seen-$ALERT_KEY"
+  if [[ ! -s "$seen_file" || "$(<"$seen_file")" != "$started" ]]; then
+    until=$(date -u -d "$started + 10 minutes" +%FT%TZ)
+    # grep -c, not -q: -q exits early and pipefail would report docker's SIGPIPE as a miss.
+    n=$(docker logs --since "$started" --until "$until" hindsight 2>&1 | grep -c "bank_llm_routes: routing .*'$bank'")
+    if (( n == 0 )); then
+      problems+=("the bank_llm_routes extension did not log a route for $bank when hindsight started ($started)")
+    else
+      mkdir -p "$state_dir" 2>/dev/null; printf '%s\n' "$started" > "$seen_file" 2>/dev/null || true
+    fi
   fi
 fi
 

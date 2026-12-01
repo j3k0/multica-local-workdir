@@ -96,3 +96,15 @@ printf '#!/bin/sh\ncase "$*" in\n  *"-o /dev/null"*) :;;\n  */memories/recall*) 
 out=$(ALERT_KEY=rt PATH=$RP "$H/ema-route-check.sh" --dry-run 2>/dev/null)
 check "recovered: healthy run clears the down-since record" \
   '[[ "$out" == "ok (bank=agent-ema)" ]] && [[ ! -e "$XDG_STATE_HOME/hindsight-route-check/down-rt" ]]'
+# --- startup-route cache (FOV-3194): docker log rotation drops the startup line ---
+cp "$T/rcbin/docker" "$T/docker.ok"; sed -i 's/date -u -d "-5 min" [^;]*;;/echo 2026-11-25T17:45:30.9Z;;/' "$T/docker.ok"
+sed "s/echo \"bank_llm_routes: routing [^;]*;;/:;;/" "$T/docker.ok" > "$T/docker.rotated"; chmod +x "$T/docker.ok" "$T/docker.rotated"
+seen="$XDG_STATE_HOME/hindsight-route-check/routes-seen-rt"
+cp "$T/docker.ok" "$T/rcbin/docker"; out=$(ALERT_KEY=rt PATH=$RP "$H/ema-route-check.sh" --dry-run 2>/dev/null)
+check "startup route seen: recorded for this container start" \
+  '[[ "$out" == "ok (bank=agent-ema)" && "$(cat "$seen")" == 2026-11-25T17:45:30.9Z ]]'
+cp "$T/docker.rotated" "$T/rcbin/docker"; out=$(ALERT_KEY=rt PATH=$RP "$H/ema-route-check.sh" --dry-run 2>/dev/null)
+check "startup line rotated away: same start already checked, no alert" '[[ "$out" == "ok (bank=agent-ema)" ]]'
+echo 2026-11-20T00:00:00Z > "$seen"; out=$(ALERT_KEY=rt PATH=$RP "$H/ema-route-check.sh" --dry-run 2>/dev/null)
+check "new container start without a startup route line still alerts" \
+  '[[ "$out" == *"did not log a route for agent-ema"* ]]'

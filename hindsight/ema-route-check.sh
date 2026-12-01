@@ -27,7 +27,8 @@
 # before an outage must not alert right after the restart (FOV-3002a review).
 # Alert = one open urgent Multica issue (metadata alert_key=$ALERT_KEY), assigned to DSA.
 # Other banks: ROUTE_BANK=<bank> ALERT_KEY=<key> (no LiteLLM key lookup), e.g. agent-intern.
-# Usage: ema-route-check.sh [--dry-run]   (--dry-run still records and clears down-since state)
+# Usage: ema-route-check.sh [--dry-run]   (--dry-run still records and clears down-since state,
+#   and records routes-seen-<key> when it finds the startup route line)
 set -uo pipefail
 DRY=0; [[ "${1:-}" == "--dry-run" ]] && DRY=1
 KEY_ALIAS="${EMA_KEY_ALIAS:-agent/ema}"

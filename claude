@@ -233,6 +233,10 @@ case "${LWD_TASK_SETTINGS:-1}" in
                   *) _ts_log "ignoring invalid effort '$task_effort'"; task_effort="" ;;
                 esac
               fi
+              # a label is a file name under claude-providers/, never a path (FOV-3290)
+              case "$task_provider" in
+                *[!a-z0-9-]*) _ts_log "ignoring provider '$task_provider' (not [a-z0-9-])"; task_provider="" ;;
+              esac
               if [ -n "$task_provider" ] && [ "$task_provider" != "anthropic" ] \
                  && [ ! -f "$SCRIPT_DIR/claude-providers/$task_provider.sh" ]; then
                 _ts_log "ignoring unknown provider '$task_provider'"; task_provider=""
@@ -295,6 +299,9 @@ unset _lwd_provider_override _lwd_claude_provider_override _lwd_model_override _
 # LWD_PROVIDER=anthropic is the native backend: load no provider env so claude
 # uses its built-in Anthropic defaults.
 # Fail loud on a missing file rather than silently falling back to Anthropic.
+case "$LWD_PROVIDER" in   # sourced below: a name, never a path (FOV-3290)
+  *[!a-z0-9-]*) echo "claude wrapper: LWD_PROVIDER='$LWD_PROVIDER' is not a provider name ([a-z0-9-])" >&2; exit 1 ;;
+esac
 if [ -n "$LWD_PROVIDER" ] && [ "$LWD_PROVIDER" != "anthropic" ]; then
   provider_file="$SCRIPT_DIR/claude-providers/$LWD_PROVIDER.sh"
   if [ ! -f "$provider_file" ]; then

@@ -286,7 +286,9 @@ if (( proceed )); then
   probe=$(curl -s -m 60 -w '\n%{http_code}' -X POST "$HS/banks/$PROBE_BANK/memories/recall" \
     -H 'content-type: application/json' -d '{"query":"route check tracing probe"}')
   pcode=${probe##*$'\n'}
-  if [[ -z "$pcode" ]]; then
+  # curl prints 000 (and exits 28) on a timeout: a slow-embedding spell, debounced like the
+  # other no-answer cases, not a hard failure (FOV-2971b: it paged all four checks at once).
+  if [[ -z "$pcode" || "$pcode" == 000 ]]; then
     probe_conn_fail "recall tracing probe got no response (recall endpoint unreachable or timed out)" || true
   elif [[ "$pcode" == 401 ]]; then
     probe_ok; problems+=("recall tracing probe: authentication failed (HTTP 401)")

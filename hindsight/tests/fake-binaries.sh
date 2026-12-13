@@ -169,7 +169,8 @@ case "$a" in
   *"-X PATCH"*) echo PATCH >> "$PT/calls"; code=${PATCH_CODE:-200}
                 [[ "$code" == 200 ]] && printf '%s' "${PATCH_SETS:-false chunks false false}" > "$PT/cfg"
                 touch "$PT/patched";;
-  *memories/recall*) echo RECALL >> "$PT/calls"; code=${RECALL_CODE:-200}; [[ "$code" == 000 ]] && exit 28;;
+  *memories/recall*) echo RECALL >> "$PT/calls"; code=${RECALL_CODE:-200}
+                     [[ "$code" == 000 ]] && { printf '%s000' "$tail"; exit 28; };;  # real curl -w prints 000 on timeout
   *route-check-probe/config*) code=200; [[ -e "$PT/patched" ]] && code=${VERIFY_CODE:-200}
                 [[ "$code" == 200 ]] && cfgjson;;
   */config*"-o /dev/null"*|*"-o /dev/null"*/config*) code=200;;

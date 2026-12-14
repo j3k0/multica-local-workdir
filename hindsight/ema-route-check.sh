@@ -59,7 +59,7 @@ state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/hindsight-route-check"
 state_file="$state_dir/down-$ALERT_KEY"
 PROBE_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/ema-route-check"  # the probe's debounce file lives here (FOV-3011)
 gate_db() { docker exec hindsight sh -c 'PGCONNECT_TIMEOUT=10 PGPASSWORD=$(python3 -c "import json;print(json.load(open(\"/home/hindsight/.pg0/instances/hindsight/instance.json\"))[\"password\"])") \
-    /home/hindsight/.pg0/installation/*/bin/psql -h 127.0.0.1 -U hindsight -d hindsight -Atc "select 1"' 2>/dev/null; }
+    /home/hindsight/.pg0/installation/$(python3 -c "import json;print(json.load(open(\"/home/hindsight/.pg0/instances/hindsight/instance.json\"))[\"version\"])")/bin/psql -h 127.0.0.1 -U hindsight -d hindsight -Atc "select 1"' 2>/dev/null; }
 clear_probe_down() { rm -f "$PROBE_STATE_DIR/probe-connectivity-failed-$ALERT_KEY" 2>/dev/null; }
 down_hard=""
 gate_code=$(curl -s -m 10 -o /dev/null -w '%{http_code}' "$gate_url" 2>/dev/null | tail -n1)
@@ -168,7 +168,7 @@ if [[ -z "$down_hard" && -n "$bank" ]]; then
   routed=$(grep -c "bank_llm_routes: bank=$bank " <<<"$logs")
   # Password stays inside the container.
   db=$(docker exec hindsight sh -c 'PGCONNECT_TIMEOUT=10 PGPASSWORD=$(python3 -c "import json;print(json.load(open(\"/home/hindsight/.pg0/instances/hindsight/instance.json\"))[\"password\"])") \
-    /home/hindsight/.pg0/installation/*/bin/psql -h 127.0.0.1 -U hindsight -d hindsight -AtF" " -c "
+    /home/hindsight/.pg0/installation/$(python3 -c "import json;print(json.load(open(\"/home/hindsight/.pg0/instances/hindsight/instance.json\"))[\"version\"])")/bin/psql -h 127.0.0.1 -U hindsight -d hindsight -AtF" " -c "
     select count(*) filter (where operation='"'"'reflect'"'"' and started_at > now()-interval '"'"'20 minutes'"'"'),
            count(*) filter (where provider is distinct from '"'"'tei'"'"' and model is distinct from '"'"'$1'"'"')
     from llm_requests where bank_id='"'"'$0'"'"' and started_at > now()-interval '"'"'60 minutes'"'"'"' "$bank" "$alias" 2>&1)
@@ -212,10 +212,10 @@ probe_conn_fail() {  # 0: second consecutive failure, alert now; 1: recorded, st
 }
 probe_ok() { (( DRY )) || rm -f "$PROBE_DOWN" 2>/dev/null || true; }
 probe_ts() { docker exec hindsight sh -c 'PGCONNECT_TIMEOUT=10 PGPASSWORD=$(python3 -c "import json;print(json.load(open(\"/home/hindsight/.pg0/instances/hindsight/instance.json\"))[\"password\"])") \
-  /home/hindsight/.pg0/installation/*/bin/psql -h 127.0.0.1 -U hindsight -d hindsight -Atc \
+  /home/hindsight/.pg0/installation/$(python3 -c "import json;print(json.load(open(\"/home/hindsight/.pg0/instances/hindsight/instance.json\"))[\"version\"])")/bin/psql -h 127.0.0.1 -U hindsight -d hindsight -Atc \
   "select clock_timestamp()"' 2>&1; }
 probe_rows_since() { docker exec hindsight sh -c 'PGCONNECT_TIMEOUT=10 PGPASSWORD=$(python3 -c "import json;print(json.load(open(\"/home/hindsight/.pg0/instances/hindsight/instance.json\"))[\"password\"])") \
-  /home/hindsight/.pg0/installation/*/bin/psql -h 127.0.0.1 -U hindsight -d hindsight -Atc \
+  /home/hindsight/.pg0/installation/$(python3 -c "import json;print(json.load(open(\"/home/hindsight/.pg0/instances/hindsight/instance.json\"))[\"version\"])")/bin/psql -h 127.0.0.1 -U hindsight -d hindsight -Atc \
   "select count(*) from llm_requests where bank_id='"'"'$0'"'"' and started_at >= '"'"'$1'"'"'::timestamptz"' "$PROBE_BANK" "$1" 2>&1; }
 since=$(probe_ts)   # rows must land after this instant: a sibling timer run's earlier row can't
                     # count for this run, and no 5-min window row can age out behind the compare

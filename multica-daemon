@@ -13,8 +13,12 @@ fi
 # Gate knobs must not be baked into the daemon's environment: every agent run
 # would inherit them as "ambient" values that beat the live .env, so an edited
 # canary list stayed dead until the next restart (FOV-2098, 2026-10-22..27).
+# Unset by prefix, not by name: a fixed list missed LWD_GATE_ENFORCE_EXCEPT,
+# which kept Secretary in warn mode after .env dropped it (FOV-2098, 2026-12).
 # Per-agent values set in multica still arrive as ambient env.
-unset LWD_GATE_AGENTS LWD_GATE_ENFORCE_AGENTS LWD_GATE_MODE
+# Unquoted loop: no match = no iteration, on any bash (gravity runs 3.2).
+for _v in ${!LWD_GATE_@}; do unset "$_v"; done
+unset _v
 
 export MULTICA_CLAUDE_PATH="$SCRIPT_DIR/claude"
 export MULTICA_OPENCODE_PATH="$SCRIPT_DIR/opencode"

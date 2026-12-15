@@ -121,4 +121,10 @@ if [ ! -z "$working_dir" ] && [ -d "$working_dir" ]; then
   fi
 fi
 
+# FOV-3148: per-session scratch dir ($AGENT_SCRATCH, swept after 7 days without writes). Agent runs only.
+if [ -n "${MULTICA_TASK_ID:-}" ] && [ -f "$SCRIPT_DIR/agent-scratch.sh" ]; then
+  . "$SCRIPT_DIR/agent-scratch.sh"
+  _agent_scratch task- "$MULTICA_TASK_ID" || true
+fi
+
 exec "${OPENCODE_BIN:-opencode}" "$@"

@@ -117,6 +117,20 @@ flag probe) and `test/multica-gate.test.sh` (gate branches, fake CLI).
 - **After every pull/deploy run `bin/deploy-check.sh`** (add `--no-tests` on a slow box). It checks the real agent binaries (`PI_BIN`, `OMP_BIN`, `CLAUDE_BIN`, `OPENCODE_BIN`), the wrapper paths, the shim, the gate, `python3`, and both test suites, then comments on FOV-2098 and exits 1 on failure. It catches the 2026-10-08 class (stale binary path, every launch `exit 127` in 0 s). Restart the daemon with `multica-daemon-restart-when-idle`.
 - Run the test suites with `</dev/null`; an open stdin hangs stub CLIs that `cat`.
 
+## Per-session scratch dir: `$AGENT_SCRATCH` (FOV-3148)
+
+For agent runs (`MULTICA_TASK_ID` set) the pi/claude/opencode wrappers source
+[agent-scratch.sh](agent-scratch.sh) just before `exec`. It creates
+`$HOME/tmp/pi-<PI_SESSION_ID>` (pi) or `$HOME/tmp/task-<MULTICA_TASK_ID>` (claude, opencode,
+pi without a session id), mode 0700, exports it as `AGENT_SCRATCH`, and holds a shared `flock` on
+`$HOME/tmp/.locks/<name>.lock` (fd 9) for the life of the agent. `$HOME` is jeko's, or the agent's own
+when it runs as its own Unix user. The `agent-scratch-sweep` timer (agent-harness kit) deletes a dir
+after 7 days without writes, and only if it can take that lock exclusively. Throwaway files only:
+never a project tree, `.venv`, cache or anything meant to persist. Ids outside `[A-Za-z0-9-]`, a
+symlinked or foreign dir, or a busy lock turn scratch off for that run (logged in
+`logs/agent-scratch.log`); the run itself always goes on. `TMPDIR` is unchanged (the daemon's
+per-run tmpfs dir). Test: `test/agent-scratch.test.sh`.
+
 ## Telling the wrapper which project to use
 
 Set `LOCAL_WORKING_PATH=/abs/path/to/project` in the environment multica launches agents under. (Alternatively, append `--working-directory <path>` to the agent's extra args in multica's per-agent configuration.)

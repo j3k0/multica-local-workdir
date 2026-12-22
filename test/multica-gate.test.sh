@@ -144,6 +144,25 @@ printf 'from a file' > "$T/reply.md"
 g enforce issue comment add I --content-file reply.md --next FakeAgent
 has "ARGS:[issue comment add I --content-stdin]" "--next file: re-delivered via stdin"
 grep -qxF "from a file" "$CALLS" && ok "--next file: body kept" || fail "file body" "$(cat "$CALLS")"
+# review #5: re-delivery keeps --allow-external-file (it also covers
+# --attachment) and applies the CLI's outside-the-workdir rule to the file the
+# gate read itself
+OUT="$(mktemp -d)"; printf 'stale' > "$OUT/r.md"
+g enforce issue comment add I --content-file reply.md --allow-external-file --attachment "$OUT/r.md" --next FakeAgent
+rc_is 0 "--next + external attachment with the override"
+has "ARGS:[issue comment add I --allow-external-file --attachment $OUT/r.md --content-stdin]" "re-delivery keeps --allow-external-file"
+g enforce issue comment add I --content-file "$OUT/r.md" --next FakeAgent
+rc_is 3 "--next + --content-file outside the workdir refused (as the CLI does)"; hasnt "ARGS:" "outside file: nothing posted, nobody assigned"
+says "outside the current working directory" "outside file: reason named"
+g enforce issue comment add I --content-file "$OUT/r.md" --allow-external-file --next FakeAgent
+rc_is 0 "--content-file outside the workdir with --allow-external-file passes"
+g enforce issue comment add I --content-file ../"$(basename "$T")"/reply.md --next FakeAgent
+rc_is 0 "a path that resolves inside the workdir passes"
+mkissue in_review "$FA2" member
+g enforce issue comment add I --content-file "$OUT/r.md" --no-next-actor
+rc_is 3 "--no-next-actor + --content-file outside the workdir refused"
+mkissue in_progress "$FA2" agent
+rm -rf "$OUT"
 
 g enforce --workspace-id w1 issue comment add I --next=FakeAgent --content go
 rc_is 0 "--next=value form behind a global flag"

@@ -258,10 +258,20 @@ def read_body(argv, stdin_text):
     return None, ""
 
 
+def inside_cwd(path):
+    """The CLI's rule for --content-file / --attachment (MUL-4252): the real
+    path must be under the current working directory."""
+    real, cwd = os.path.realpath(path), os.path.realpath(os.getcwd())
+    return real == cwd or real.startswith(cwd + os.sep)
+
+
 def deliver(argv, src, body):
     """(argv, stdin_text) that posts `body`. Inline --content values are
     patched in place (the CLI decodes \n escapes there); anything else is
-    piped via --content-stdin. `src`/`body` may come from read_body."""
+    piped via --content-stdin. `src`/`body` may come from read_body.
+    A --content-file the gate read itself gets the CLI's outside-the-workdir
+    rule (it would otherwise skip it), and --allow-external-file is kept: it
+    also covers --attachment paths (FOV-2098 review #5)."""
     if src == "content":
         out = list(argv)
         k = out.index("--content")
@@ -270,8 +280,12 @@ def deliver(argv, src, body):
         else:
             out.append(body)
         return out, None
+    path = flag_value(argv, "--content-file")
+    if src == "file" and path is not None and "--allow-external-file" not in argv and not inside_cwd(path):
+        refuse(f'--content-file path "{path}" is outside the current working directory, which the CLI '
+               "refuses too (a stale file from another run could be posted). Write it inside the run's "
+               "working directory, or pass --allow-external-file")
     out = drop_flag(drop_flag(argv, "--content-file", True), "--content-stdin", False)
-    out = drop_flag(out, "--allow-external-file", False)
     out.append("--content-stdin")
     return out, body
 

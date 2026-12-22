@@ -44,6 +44,22 @@ agents hold a live `MULTICA_TOKEN` and can run the real CLI by absolute path).
 
 ### Handoff gate (`bin/multica-gate.py`, FOV-2097)
 
+**Deployed state (2026-12-22).** Every agent on devbox3, gravity and verity is behind the shim
+and the gate **refuses** policy breaks (`LWD_GATE_MODE=enforce` in `.env`, no
+`LWD_GATE_AGENTS`, no `LWD_GATE_ENFORCE_*` lines; on devbox3 Secretary joined
+on 2026-12-08, gravity and verity went to refuse mode on 2026-12-16). The code default is still `warn`, so a fresh clone without that
+`.env` line warns only. Per host:
+
+| host | state | source |
+|---|---|---|
+| devbox3 | enforce, all agents | `.env` read 2026-12-22 |
+| gravity | enforce, all agents, checkout `0de14d3` at rollout | host SA report, FOV-3463 (2026-12-16); not re-read 2026-12-22 |
+| verity | enforce, all 8 agents, checkout `0de14d3` at rollout | host SA report, FOV-3464 (2026-12-16); not re-read 2026-12-22 |
+
+Check a host with `grep LWD_GATE .env` in its checkout; the log lines
+`|gate|warn|` vs `|gate|enforce|` in `logs/multica-shim.log` show what actually
+ran. Keep this table in step with the hosts.
+
 Modes via `LWD_GATE_MODE` (default `warn`): warn prints advice and lets
 plain commands through; `enforce` refuses policy-breaking plain commands
 (exit 3). Flip it with `LWD_GATE_MODE=enforce` in `.env` (the wrappers source
@@ -51,9 +67,12 @@ it with `set -a`) or per agent via multica agent env; other knobs are listed
 in `.env.example`. Read commands are never gated, and unreadable issue data
 fails open (checks skip, logged). If the gate itself crashes, the raw command
 runs. Exit 4 = the comment was posted but a handoff side step (assign, status,
-metadata) failed; stderr says what to fix. A failed `--next` post rolls back
-the assign/status/`waiting_on` it already changed. `--next`/`--next-human`
-refuse on a closed issue (done/released/cancelled) and clear a stale
+metadata) failed; stderr says what to fix. When a `--next` post fails, the gate
+restores the previous assignee, status and `waiting_on` it had changed (and
+says "HANDOFF DID NOT LAND"). If the `issue get` failed, it never changed
+ownership, so there is nothing to restore; it says so instead. A failed
+side step after a successful post is not undone (exit 4: fix it by hand).
+`--next`/`--next-human` refuse on a closed issue (done/released/cancelled) and clear a stale
 `waiting_on` (the inbox treats that key as authoritative).
 
 New flags, always translated (the real CLI doesn't know them — malformed use
@@ -111,10 +130,31 @@ flag probe) and `test/multica-gate.test.sh` (gate branches, fake CLI).
 
 ### Canary and deploy (FOV-2098)
 
-- `LWD_GATE_AGENTS` (`.env` or per-agent env; comma list, matched against the agent name, case-insensitive; quote names with spaces) puts only those agents behind the shim. Empty/unset = everyone. Deleting the line is the rollback. Agents outside the list log `|gate|bypass|not-in-list|` in `logs/multica-shim.log`. Since FOV-2098k every log line carries the running agent as `@Name` right before the command (`ts|gate|<mode>|<decision>|@Name|<argv>`, `ts|agent|@Name|<argv>`); older lines lack the field.
+- `LWD_GATE_AGENTS` (`.env` or per-agent env; comma list, matched against the agent name, case-insensitive; quote names with spaces) puts only those agents behind the shim. Empty/unset = everyone, which is the deployed state, so deleting the line
+  is **not** a rollback any more (see "Rollback" below). Agents outside the list log `|gate|bypass|not-in-list|` in `logs/multica-shim.log`. Since FOV-2098k every log line carries the running agent as `@Name` right before the command (`ts|gate|<mode>|<decision>|@Name|<argv>`, `ts|agent|@Name|<argv>`); older lines lack the field.
 - Multica >=0.8 tells agents to run `"$MULTICA_CLI_PATH"` (the daemon's CLI, by absolute path) instead of `multica` from PATH. For agents behind the shim the wrappers point `MULTICA_CLI_PATH` at `bin/multica` and pass the daemon's CLI on as `MULTICA_BIN` (unless already set), so that path is gated too (`test/cli-path.test.sh`).
-- `LWD_GATE_ENFORCE_AGENTS` runs the gate in enforce mode for just those agents; everyone else stays in `LWD_GATE_MODE`. `LWD_GATE_ENFORCE_EXCEPT` does the opposite (FOV-2098o): refuse for every agent except those listed. It wins when both are set. Secretary stays in warning mode until FOV-2099.
+- `LWD_GATE_ENFORCE_AGENTS` runs the gate in enforce mode for just those agents; everyone else stays in `LWD_GATE_MODE`. `LWD_GATE_ENFORCE_EXCEPT` does the opposite (FOV-2098o): refuse for every agent except those listed. It wins when both are set. Neither is set in the deployed state; Secretary's temporary warn-only exemption (`LWD_GATE_ENFORCE_EXCEPT=Secretary`, waiting on FOV-2099) ended 2026-12-08.
 - **After every pull/deploy run `bin/deploy-check.sh`** (add `--no-tests` on a slow box). It checks the real agent binaries (`PI_BIN`, `OMP_BIN`, `CLAUDE_BIN`, `OPENCODE_BIN`), the wrapper paths, the shim, the gate, `python3`, and both test suites, then comments on FOV-2098 and exits 1 on failure. It catches the 2026-10-08 class (stale binary path, every launch `exit 127` in 0 s). Restart the daemon with `multica-daemon-restart-when-idle`.
+- **Rollback (full rollout), mildest first.** Edit `.env` on the host, then
+  run `multica-daemon-restart-when-idle`:
+  1. Stop refusing, keep the shim and its log: replace `LWD_GATE_MODE=enforce`
+     with `LWD_GATE_MODE=warn`. To exempt only some agents instead, keep
+     enforce and add `LWD_GATE_ENFORCE_EXCEPT=<Name,...>`.
+  2. Fewer agents behind the shim: `LWD_GATE_AGENTS=<comma list>` (the
+     12-agent canary list sits commented in devbox3's `.env`). Agents not
+     listed get no PATH prefix and no marker, so their `multica` is the real CLI.
+  3. No shim for anyone: `LWD_GATE_AGENTS=none` (any name no agent has). The
+     wrappers then skip the PATH prepend for every run and log
+     `shim skipped` per launch.
+
+  `multica-daemon` unsets every `LWD_GATE_*` after sourcing `.env`
+  (`0de14d3`), so on an up-to-date daemon the edit applies at each agent's
+  next launch (runs in progress keep their old mode) and the restart is a
+  safety step. On a daemon started before `0de14d3` the restart is required:
+  its stale copy of the knobs beats `.env` (see
+  `/opt/shared/memory/tools/multica/lwd-gate-agents-needs-daemon-restart.md`).
+  Verify from the `|gate|` lines in `logs/multica-shim.log` after the next
+  runs, not by reading `.env` alone.
 - Run the test suites with `</dev/null`; an open stdin hangs stub CLIs that `cat`.
 
 ## Telling the wrapper which project to use

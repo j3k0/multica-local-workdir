@@ -144,8 +144,9 @@ flag probe) and `test/multica-gate.test.sh` (gate branches, fake CLI).
      12-agent canary list sits commented in devbox3's `.env`). Agents not
      listed get no PATH prefix and no marker, so their `multica` is the real CLI.
   3. No shim for anyone: `LWD_GATE_AGENTS=none` (any name no agent has). The
-     wrappers then skip the PATH prepend for every run and log
-     `shim skipped` per launch.
+     wrappers then skip the PATH prepend for every run. `claude` and `pi` log
+     `shim skipped` per launch in their own `logs/claude.log` / `logs/pi.log`;
+     `opencode` skips silently.
 
   `multica-daemon` unsets every `LWD_GATE_*` after sourcing `.env`
   (`0de14d3`), so on an up-to-date daemon the edit applies at each agent's
@@ -154,7 +155,8 @@ flag probe) and `test/multica-gate.test.sh` (gate branches, fake CLI).
   its stale copy of the knobs beats `.env` (see
   `/opt/shared/memory/tools/multica/lwd-gate-agents-needs-daemon-restart.md`).
   Verify from the `|gate|` lines in `logs/multica-shim.log` after the next
-  runs, not by reading `.env` alone.
+  runs, not by reading `.env` alone (with no shim, step 3, that log gets no
+  new lines; look for `shim skipped` in `claude.log`/`pi.log` instead).
 - Run the test suites with `</dev/null`; an open stdin hangs stub CLIs that `cat`.
 
 ## Telling the wrapper which project to use

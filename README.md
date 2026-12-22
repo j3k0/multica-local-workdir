@@ -53,8 +53,8 @@ on 2026-12-08, gravity and verity went to refuse mode on 2026-12-16). The code d
 | host | state | source |
 |---|---|---|
 | devbox3 | enforce, all agents | `.env` read 2026-12-22 |
-| gravity | enforce, all agents, checkout `0de14d3` at rollout | host SA report, FOV-3463 (2026-12-16); not re-read 2026-12-22 |
-| verity | enforce, all 8 agents, checkout `0de14d3` at rollout | host SA report, FOV-3464 (2026-12-16); not re-read 2026-12-22 |
+| gravity | enforce, all agents (`LWD_GATE_MODE=enforce` is its only `LWD_GATE` line), checkout `95530d5` | GSA `grep` of `.env`, FOV-3523 (2026-12-22) |
+| verity | enforce, all 8 agents (`LWD_GATE_MODE=enforce` is its only `LWD_GATE` line), checkout `95530d5` | VSA `grep` of `.env`, FOV-3523 (2026-12-22) |
 
 Check a host with `grep LWD_GATE .env` in its checkout; the log lines
 `|gate|warn|` vs `|gate|enforce|` in `logs/multica-shim.log` show what actually
